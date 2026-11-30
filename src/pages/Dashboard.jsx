@@ -167,11 +167,21 @@ export default function Dashboard({ session }) {
 
   const sendTransactionEmail = async (payload) => {
     try {
-      const { error } = await supabase.functions.invoke('send-tx-email', {
+      const {
+        data: { session: activeSession },
+      } = await supabase.auth.getSession();
+
+      const headers = activeSession?.access_token
+        ? { Authorization: `Bearer ${activeSession.access_token}` }
+        : {};
+
+      const { data, error } = await supabase.functions.invoke('send-tx-email', {
         body: payload,
+        headers,
       });
-      if (error) {
-        console.error('Email notification error:', error.message);
+
+      if (error || data?.error) {
+        console.error('Email notification error:', data?.error || error?.message);
       }
     } catch (err) {
       console.error('Email invocation failed:', err);
@@ -437,6 +447,16 @@ export default function Dashboard({ session }) {
       .update({ status: 'CLOSED' })
       .eq('id', trade.id);
 
+    await sendTransactionEmail({
+      category: 'trade',
+      eventType: 'CLOSED',
+      targetUserId: trade.user_id || userId,
+      pair: trade.pair,
+      side: trade.side,
+      amount: Number(trade.amount || 0),
+      pnl: Number(trade.pnl || 0),
+    });
+
     showNotice(`Position closed. $${settlement.toFixed(2)} settled to your wallet.`);
     await loadUserData();
     if (isAdmin) await loadAdminData();
@@ -532,6 +552,16 @@ export default function Dashboard({ session }) {
       return;
     }
 
+    await sendTransactionEmail({
+      category: 'trade',
+      eventType: 'CLOSED',
+      targetUserId: trade.user_id,
+      pair: trade.pair,
+      side: trade.side,
+      amount: Number(trade.amount || 0),
+      pnl: finalPnl,
+    });
+
     showNotice(
       `Ended ${trade.pair} trade for ${targetProf?.email || trade.profiles?.email || 'user'} with PnL ${
         finalPnl >= 0 ? '+' : ''
@@ -571,6 +601,7 @@ export default function Dashboard({ session }) {
     }
 
     await sendTransactionEmail({
+      category: 'tx',
       eventType: 'submitted',
       txKind: 'deposit',
       targetUserId: activeUserId,
@@ -662,6 +693,7 @@ export default function Dashboard({ session }) {
     }
 
     await sendTransactionEmail({
+      category: 'tx',
       eventType: 'submitted',
       txKind: 'withdrawal',
       targetUserId: userId,
@@ -759,6 +791,13 @@ export default function Dashboard({ session }) {
         kyc_selfie_path: selfiePath,
       })
       .eq('id', userId);
+
+    await sendTransactionEmail({
+      category: 'kyc',
+      eventType: 'pending',
+      kycStatus: 'pending',
+      targetUserId: userId,
+    });
 
     showNotice('KYC documents encrypted and submitted for review.');
     await loadUserData();
@@ -879,6 +918,14 @@ export default function Dashboard({ session }) {
       .from('profiles')
       .update({ kyc_status: decision })
       .eq('id', targetUserId);
+
+    await sendTransactionEmail({
+      category: 'kyc',
+      eventType: decision,
+      kycStatus: decision,
+      targetUserId,
+    });
+
     showNotice(`User KYC updated to ${decision.toUpperCase()}.`);
     await loadAdminData();
     await loadUserData();
@@ -918,6 +965,7 @@ export default function Dashboard({ session }) {
     }
 
     await sendTransactionEmail({
+      category: 'tx',
       eventType: decision,
       txKind: txAmt >= 0 ? 'deposit' : 'withdrawal',
       targetUserId: tx.user_id,
