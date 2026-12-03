@@ -82,8 +82,8 @@ const TESTIMONIALS = [
     metric: '0.0 Pip Raw Spread',
   },
   {
-    name: 'Tunde Adeyemi',
-    role: 'Multi-Asset Day Trader • Lagos',
+    name: 'George Henderson',
+    role: 'Multi-Asset Day Trader • Australia',
     rating: 4.8,
     quote:
       'Fast account setup, responsive support at info@equivaultfx.com, and straightforward execution across BTC/USDT and major markets.',
